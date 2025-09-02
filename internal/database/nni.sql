@@ -82,6 +82,7 @@ CREATE TABLE img_uploads (
     user_id INT UNSIGNED NOT NULL,
     latitude FLOAT(10, 6) NULL,  -- Latitude with 6 decimal places
     longitude FLOAT(10, 6) NULL, -- Longitude with 6 decimal places
+    site_details VARCHAR(500) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
