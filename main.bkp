@@ -1,0 +1,72 @@
+package main
+
+import (
+	"jwt-auth/internal/database"
+	"jwt-auth/internal/database/migrations"
+	"jwt-auth/internal/handlers"
+	"jwt-auth/internal/repository"
+	"jwt-auth/internal/routes"
+	"jwt-auth/internal/service"
+	"jwt-auth/internal/storage"
+
+	//"jwt-auth/internal/middleware"
+	"log"
+	"net/http"
+
+	"github.com/gorilla/mux"
+	"github.com/rs/cors"
+)
+
+func main() {
+	 database.Connect()
+	 defer database.DB.Close()
+
+	// Run migrations
+	migrations.RunMigrations(database.DB)
+
+		// ========== AUTH SETUP ==========
+	authRepo := &repository.UserRepository{DB: database.DB}
+	authService := &service.AuthService{Repo: authRepo}
+	authHandler := &handlers.AuthHandler{Service: authService}
+	adminHandler := &handlers.AdminHandler{UserRepo: authRepo}
+
+	// ========== IMAGE SETUP ==========
+	imageRepo := repository.NewImageRepository(database.DB)
+
+	// Init S3 (for now you can stub it if not ready)
+	s3, err := storage.NewS3Storage()
+	if err != nil {
+		log.Fatal("❌ S3 init failed: ", err)
+	}
+
+	imageService := service.NewImageService(imageRepo, s3)
+	imageHandler := handlers.NewImageHandler(imageService)
+
+	// =========== USER SETUP ==========
+	userRepo := &repository.UserRepository{DB: database.DB}
+	userService := service.NewUserService(userRepo)
+	userHandler := handlers.NewUserHandler(userService)
+
+		// ========== ROUTER ==========
+	r := mux.NewRouter()
+
+	// Auth routes
+	routes.AuthRoutes(r, authHandler, adminHandler, userRepo)
+
+	// Image routes
+	routes.ImageRoutes(r, imageHandler, userRepo)
+
+	// User routes
+	routes.UserRoutes(r, userHandler)
+
+		// ✅ Add CORS middleware
+	c := cors.New(cors.Options{
+		AllowedOrigins:   []string{"http://localhost:5173"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Content-Type", "Authorization"},
+		AllowCredentials: true,
+	})
+
+	log.Println("Server started at :8080")
+	http.ListenAndServe(":8080", c.Handler(r))
+}
